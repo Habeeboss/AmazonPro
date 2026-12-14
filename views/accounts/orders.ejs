@@ -1,0 +1,13 @@
+<% layout('layout') -%>
+<div class="container">
+    <h1>Your orders</h1>
+    <% if (!orders.length) { %><p>You have no orders yet.</p><% } %>
+    <ul class="list-group">
+        <% orders.forEach(order => { %>
+            <li class="list-group-item">
+                <a href="/orders/<%= order.id %>">Order <%= order.id %></a>
+                <span><%= order.status.replace('_', ' ') %> · $<%= (order.totalAmount / 100).toFixed(2) %> <%= order.currency.toUpperCase() %></span>
+            </li>
+        <% }); %>
+    </ul>
+</div>

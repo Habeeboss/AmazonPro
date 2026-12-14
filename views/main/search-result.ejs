@@ -1,0 +1,33 @@
+<% layout('layout') -%>
+
+<div class="container">
+    <% if (data.length === 0) { %>
+        <h3>No matching products</h3>
+    <% } else { %>
+        <h3>Results for <%= query %></h3>
+        <div class="row" id="full-search-results">
+            <% for (const hit of data) { %>
+                <div class="col-md-4">
+                    <a href="/product/<%= hit._id %>">
+                        <div class="thumbnail">
+                            <img src="<%= hit._source.image %>" alt="">
+                            <div class="caption">
+                                <h3><%= hit._source.name %></h3>
+                                <p><%= hit._source.category ? hit._source.category.name : '' %></p>
+                                <p>$<%= Number(hit._source.price).toFixed(2) %></p>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+            <% } %>
+        </div>
+        <% if (nextCursor) { %>
+            <form id="load-more-search" method="get" action="/search">
+                <input type="hidden" name="q" value="<%= query %>">
+                <input type="hidden" name="cursor" value="<%= nextCursor %>">
+                <button type="submit" class="btn btn-default">Load more</button>
+            </form>
+            <p id="search-page-status" role="status"></p>
+        <% } %>
+    <% } %>
+</div>

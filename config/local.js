@@ -1,0 +1,13 @@
+const { randomBytes } = require('node:crypto');
+
+module.exports = {
+    database: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/amazonpro_local',
+    port: Number(process.env.PORT || 3000),
+    sessionSecret: process.env.SESSION_SECRET || randomBytes(32).toString('hex'),
+    mongoOptions: {
+        useNewUrlParser: true,
+        useUnifiedTopology: true,
+        useCreateIndex: true,
+        serverSelectionTimeoutMS: 5000
+    }
+};

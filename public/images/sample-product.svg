@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300">
+  <rect width="480" height="300" fill="#eef2f5"/>
+  <rect x="178" y="79" width="124" height="111" rx="8" fill="#c2d2dc"/>
+  <path d="M178 112h124m-62-33v111" stroke="#657f8f" stroke-width="4"/>
+  <text x="240" y="237" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#385364">Sample product</text>
+</svg>

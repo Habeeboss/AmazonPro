@@ -1,0 +1,29 @@
+<% layout('layout') -%>
+<div class="container">
+    <p><a href="/orders">Your orders</a></p>
+    <h1>Order <%= order.id %></h1>
+    <% const labels = { pending: 'Awaiting payment', payment_failed: 'Payment declined', paid: 'Paid', cancelled: 'Cancelled' }; %>
+    <p><strong><%= labels[order.status] %></strong></p>
+    <% messages.forEach(message => { %><p class="alert alert-info"><%= message %></p><% }); %>
+    <% if (order.status === 'payment_failed') { %>
+        <p>Retry this checkout with a different test card, or cancel and return to your cart.</p>
+    <% } %>
+    <ul class="list-group">
+        <% order.items.forEach(item => { %>
+            <li class="list-group-item"><%= item.name %> × <%= item.quantity %> · $<%= (item.unitAmount * item.quantity / 100).toFixed(2) %></li>
+        <% }); %>
+    </ul>
+    <p>Total: $<%= (order.totalAmount / 100).toFixed(2) %> <%= order.currency.toUpperCase() %></p>
+    <% if (checkoutEnabled && order.active && order.status !== 'paid') { %>
+        <form class="form-inline" method="post" action="/payment">
+            <input type="hidden" name="checkoutToken" value="<%= checkoutToken %>">
+            <input type="hidden" name="requestKey" value="<%= order.requestKey %>">
+            <button class="btn btn-primary" type="submit">Resume checkout</button>
+        </form>
+        <form class="form-inline" method="post" action="/orders/<%= order.id %>/cancel">
+            <input type="hidden" name="checkoutToken" value="<%= checkoutToken %>">
+            <button class="btn btn-default" type="submit">Cancel checkout</button>
+        </form>
+    <% } %>
+    <p><a href="/cart">Back to your cart</a></p>
+</div>
