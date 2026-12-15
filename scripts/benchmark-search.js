@@ -5,10 +5,12 @@ const { randomUUID } = require('node:crypto');
 const mongoose = require('mongoose');
 const Category = require('../models/category');
 const Product = require('../models/product');
+const { ensureSearchIndex } = require('../services/indexed-search');
 const { mongoOptions } = require('../config/local');
 
 const root = require('node:path').resolve(__dirname, '..');
 const port = Number(process.env.MONGODB_TEST_PORT || 27017);
+const indexed = process.env.MONGODB_SEARCH_BACKEND === 'indexed';
 const catalogSizes = process.argv.slice(2).map(Number);
 const names = ['Desk Lamp', 'Desk Mat', 'Desk Organizer', 'Travel Mug', 'Travel Bag',
     'Notebook Stand', 'Pocket Atlas', 'Cabinet Handle', 'Packing Cubes', 'Cable Organizer'];
@@ -21,7 +23,10 @@ function percentile(values, percentileRank) {
 
 async function benchmark(size) {
     const database = 'amazonpro_benchmark_' + randomUUID().replaceAll('-', '');
-    const databaseUri = 'mongodb://127.0.0.1:' + port + '/' + database;
+    const connection = process.env.MONGODB_BENCHMARK_URI || 'mongodb://127.0.0.1:' + port + '/?directConnection=true';
+    const parts = connection.match(/^(mongodb(?:\+srv)?:\/\/[^/?]+)(?:\/[^?]*)?(\?.*)?$/);
+    assert.ok(parts, 'Set MONGODB_BENCHMARK_URI to a valid MongoDB connection URI.');
+    const databaseUri = parts[1] + '/' + database + (parts[2] || '');
     let app;
     let appExit;
     await mongoose.connect(databaseUri, mongoOptions);
@@ -38,6 +43,8 @@ async function benchmark(size) {
                 };
             }));
         }
+
+        if (indexed) await ensureSearchIndex(mongoose.connection.db, Product.collection.name);
 
         app = spawn(process.execPath, ['server.js'], {
             cwd: root,
@@ -56,15 +63,16 @@ async function benchmark(size) {
         }
         assert.ok(origin, output);
 
-        async function search(term) {
+        async function search(term, cursor) {
             const start = performance.now();
             const response = await fetch(origin + '/api/search', {
-                method: 'POST', body: new URLSearchParams({ search_term: term }),
+                method: 'POST', body: new URLSearchParams(cursor ? { search_term: term, cursor } : { search_term: term }),
                 signal: AbortSignal.timeout(30000)
             });
             assert.equal(response.status, 200, term);
             const result = await response.json();
-            return { term, ms: performance.now() - start, count: result.hits.hits.length };
+            return { term, ms: performance.now() - start, count: result.hits.hits.length,
+                ids: result.hits.hits.map(hit => hit._id), nextCursor: result.nextCursor };
         }
         for (const term of queries) await search(term);
         const coverage = [];
@@ -74,7 +82,25 @@ async function benchmark(size) {
             assert.equal(api.count, 30);
             coverage.push({ term, total, shown: api.count });
         }
-        console.log(JSON.stringify({ size, coverage }));
+        console.log(JSON.stringify({ backend: indexed ? 'indexed' : 'scan', size, coverage }));
+
+        if (indexed && size === 1000) {
+            for (const [term, namePattern] of [['desk', /desk/i], ['dsek lamp', /desk lamp/i]]) {
+                const expected = await Product.find({ name: namePattern }, '_id').lean();
+                const ids = [];
+                let cursor;
+                do {
+                    const page = await search(term, cursor);
+                    ids.push(...page.ids);
+                    cursor = page.nextCursor;
+                    assert.ok(ids.length <= expected.length, 'Repeated or unexpected indexed matches');
+                    if (cursor) assert.ok(page.count > 0, 'Continuation did not advance');
+                } while (cursor);
+                assert.equal(new Set(ids).size, ids.length);
+                assert.deepEqual(ids.sort(), expected.map(product => String(product._id)).sort());
+                console.log(JSON.stringify({ term, verifiedUniqueProducts: ids.length }));
+            }
+        }
 
         // Weight traffic toward ordinary browsing, with deliberate typo and no-result requests.
         const traffic = ['desk', 'travel', 'a', 'desk', 'travel', 'Lamp Desk',

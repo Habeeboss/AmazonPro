@@ -46,6 +46,31 @@ For sandbox verification, use separate orders for these checks. [Stripe test car
 
 If a paid order is stuck awaiting confirmation, first check webhook delivery in Stripe and replay it while the app is running. You can also revisit `/orders/<order-id>?checkout=return` while signed in as the shopper to ask Stripe for the current state. If Stripe session creation returned an ambiguous error and its session ID is missing, retry the same order promptly. After the app's 23-hour retry window, verify the payment in Stripe by the order ID before clearing the active order. Never reset an order based solely on a browser redirect.
 
+## Indexed catalog search
+
+The default search works with standalone MongoDB. Enable the indexed backend on MongoDB Atlas or a deployment configured for MongoDB Search. On Windows, the MongoDB Atlas Local Docker image can provide a development-only Search deployment. [MongoDB local setup](https://www.mongodb.com/docs/search/self-managed/current/installation/quick-start/)
+
+Set `MONGODB_URI` to the Search-capable storefront database, seed it if needed, and run `node scripts/create-search-index.js`. Once the index is ready, set `MONGODB_SEARCH_BACKEND=indexed` and start the storefront. Start a fresh search when switching backends because continuation cursors are backend-specific.
+
+To compare performance, point `MONGODB_BENCHMARK_URI` at a development Search deployment with permission to create and drop isolated benchmark databases. Specify `authSource` explicitly for authenticated deployments that need it. Run the same command with the backend unset and then set to `indexed`.
+
+```powershell
+Remove-Item Env:MONGODB_SEARCH_BACKEND -ErrorAction SilentlyContinue
+node scripts/benchmark-search.js 1000 10000
+$env:MONGODB_SEARCH_BACKEND = 'indexed'
+node scripts/benchmark-search.js 1000 10000
+```
+
+The indexed run waits for the search index to become queryable before timing requests and checks that broad and typo searches can enumerate all expected matches across pages.
+
+### Benchmark a launch catalog in staging
+
+Deploy the scan and indexed configurations against the same launch catalog. Use equivalent app and database resources, and make sure the index is ready. Aim both endpoints at a test environment where load testing is allowed.
+
+Set `STAGING_SCAN_SEARCH_URL` and `STAGING_INDEXED_SEARCH_URL` to the two `/api/search` endpoints. If they require authorization headers, pass those values privately in `STAGING_SCAN_AUTHORIZATION` and `STAGING_INDEXED_AUTHORIZATION`.
+
+Save a JSON workload with `queries` (sanitized terms, including repeats to represent frequency), `requests` (requests per run), and `requestsPerSecond` (the expected peak search rate). Include broad searches, typos, and no-match queries, and use a large enough sample for tail percentiles. Run `node scripts/benchmark-staging-search.js <workload.json>`. The runner reverses backend order for the second round and reports latency percentiles, failures, empty pages, and continuation coverage for each run. Timing includes HTTP and JSON parsing. Compare successful response counts alongside latency; a backend that drops requests should not gain an advantage from the latency statistic.
+
 ## Before deployment
 
 Add operational alerts and a scheduled reconciliation process for missed Stripe events and orphaned checkout attempts. Define inventory, fulfillment, refunds, and order support. Complete the test matrix in a dedicated Stripe sandbox first, then use a staging deployment to validate HTTPS, webhooks, production logging, and credential handling. Add secure cookies, login throttling, and request forgery protection for the remaining forms. Rotate credentials that were previously stored in source.

@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
+const { searchIndexed } = require('../services/indexed-search');
 
 const ProductSchema = new Schema({
     category: { type: Schema.Types.ObjectId, ref: 'Category' },
@@ -100,6 +101,9 @@ ProductSchema.statics.searchCatalog = async function (input, cursor) {
     const query = typeof input === 'string'
         ? input.trim().replace(/\s+/g, ' ').slice(0, 80).trim() : '';
     const normalized = query.toLowerCase();
+    if (process.env.MONGODB_SEARCH_BACKEND === 'indexed') {
+        return searchIndexed(this, normalized, cursor, resultLimit);
+    }
     const page = decodeCursor(cursor, normalized);
     if (!query) return { products: [], nextCursor: null };
 
