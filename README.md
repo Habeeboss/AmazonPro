@@ -19,6 +19,20 @@ $mongoBinary = Get-ChildItem .local -Filter mongod.exe -File -Recurse | Select-O
 & $mongoBinary.FullName --dbpath .local/mongo-data --bind_ip 127.0.0.1 --port 27017
 ```
 
+## Import a demo catalog
+
+Download the [DummyJSON products response](https://dummyjson.com/products?limit=60&select=id,title,price,category,thumbnail) into `.local/dummyjson-products.json`, then run `node scripts/import-dummyjson.js`. The importer validates the batch before writing and targets `amazonpro_catalog_staging` on localhost. Repeat imports update the same products by source ID. [DummyJSON product documentation](https://dummyjson.com/docs/products)
+
+To browse the imported catalog, launch the app from a separate PowerShell session.
+
+```powershell
+$env:MONGODB_URI = 'mongodb://127.0.0.1:27017/amazonpro_catalog_staging'
+$env:PORT = '3001'
+npm start
+```
+
+Open [the demo catalog](http://127.0.0.1:3001/page/1).
+
 ## Configure Stripe sandbox checkout
 
 1. Select the intended Stripe sandbox and save its secret test key in the ignored `.local/stripe.env` file as `STRIPE_SECRET_KEY=sk_test_…`. A restricted test key must be able to create, read, and expire Checkout Sessions. The app rejects live-mode keys. [Stripe API keys](https://docs.stripe.com/keys)
