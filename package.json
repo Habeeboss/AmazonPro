@@ -7,6 +7,8 @@
     "test": "node --test scripts/smoke.test.js scripts/checkout.test.js",
     "start": "node server.js",
     "seed": "node scripts/seed.js",
+    "start:configured": "node --env-file=.env server.js",
+    "seed:configured": "node --env-file=.env scripts/seed.js",
     "start:sandbox": "node --env-file=.local/stripe.env server.js"
   },
   "author": "HABEEB OLAKUNLE",
@@ -26,6 +28,7 @@
     "express-flash": "0.0.2",
     "express-session": "^1.17.2",
     "faker": "^5.5.3",
+    "firebase-admin": "^13.10.0",
     "method-override": "^3.0.0",
     "mongoosastic": "^4.6.0",
     "mongoose": "^5.13.20",

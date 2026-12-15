@@ -17,6 +17,7 @@ passport.use('local-login', new Strategy({ usernameField: 'email' }, (email, pas
 
 function isAuthenticated(req, res, next) {
     if (req.isAuthenticated()) return next();
+    if (req.accepts(['html', 'json']) === 'json') return res.status(401).json({ error: 'Log in to continue.' });
     res.redirect('/login');
 }
 

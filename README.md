@@ -85,6 +85,12 @@ Set `STAGING_SCAN_SEARCH_URL` and `STAGING_INDEXED_SEARCH_URL` to the two `/api/
 
 Save a JSON workload with `queries` (sanitized terms, including repeats to represent frequency), `requests` (requests per run), and `requestsPerSecond` (the expected peak search rate). Include broad searches, typos, and no-match queries, and use a large enough sample for tail percentiles. Run `node scripts/benchmark-staging-search.js <workload.json>`. The runner reverses backend order for the second round and reports latency percentiles, failures, empty pages, and continuation coverage for each run. Timing includes HTTP and JSON parsing. Compare successful response counts alongside latency; a backend that drops requests should not gain an advantage from the latency statistic.
 
+## React storefront and Firebase
+
+Install frontend dependencies with `npm ci --prefix frontend`. Run the Express backend on port 3000, then run `npm run dev --prefix frontend` and open the origin Vite prints. Run `npm run build --prefix frontend` for the production build. Set `AMAZONPRO_REACT=1` before starting Express to serve the built SPA. The default startup continues to serve the EJS storefront during the migration.
+
+Firebase sign-in is optional. Enable Email/Password in your Firebase project. Put the public web config in `frontend/.env.local` as `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_AUTH_DOMAIN`, and `VITE_FIREBASE_APP_ID`. Set `FIREBASE_PROJECT_ID` to the same project in the Express process. The frontend sends Firebase's ID JWT in an Authorization header. Express verifies it with Firebase Admin, requires verified email, and creates an AmazonPro session. Firebase identities are keyed by UID, and an existing Passport account with the same email requires its existing login. Keep service-account credentials outside the frontend and repository.
+
 ## Before deployment
 
 Add operational alerts and a scheduled reconciliation process for missed Stripe events and orphaned checkout attempts. Define inventory, fulfillment, refunds, and order support. Complete the test matrix in a dedicated Stripe sandbox first, then use a staging deployment to validate HTTPS, webhooks, production logging, and credential handling. Add secure cookies, login throttling, and request forgery protection for the remaining forms. Rotate credentials that were previously stored in source.

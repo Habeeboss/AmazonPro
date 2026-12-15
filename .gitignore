@@ -2,3 +2,7 @@ node_modules/
 .local/
 .env
 npm-debug.log*
+
+frontend/dist/
+frontend/.env*.local
+frontend/.env

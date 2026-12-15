@@ -159,6 +159,14 @@ test('local MongoDB storefront', { timeout: 45000 }, async t => {
         assert.equal((await request(base, '/search?q=Pagination%20Lantern&cursor=broken')).status, 400);
     });
 
+    await t.test('JSON authentication requests receive 401 and account status stays private', async () => {
+        const guest = await fetch(base + '/profile', { headers: { Accept: 'application/json' }, redirect: 'manual' });
+        assert.equal(guest.status, 401);
+        assert.equal((await guest.json()).error, 'Log in to continue.');
+        const account = await request(base, '/api/account');
+        assert.deepEqual(JSON.parse(account.body), { user: null });
+    });
+
     const protectedRoutes = [
         ['GET', '/profile'], ['GET', '/edit-profile'], ['POST', '/edit-profile'],
         ['POST', '/logout'], ['GET', '/cart'], ['POST', '/product/' + product.id],

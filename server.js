@@ -1,4 +1,5 @@
 const express = require('express');
+const fs = require('node:fs');
 const mongoose = require('mongoose');
 const engine = require('ejs-mate');
 const session = require('express-session');
@@ -11,8 +12,9 @@ const config = require('./config/local');
 const Category = require('./models/category');
 const { createStripe, webhookSecret, StripeConfigurationError } = require('./config/stripe');
 const checkout = require('./routes/checkout');
+const { firebaseRoute } = require('./config/firebase-auth');
 
-async function start({ stripe = createStripe(), signingSecret = webhookSecret } = {}) {
+async function start({ stripe = createStripe(), signingSecret = webhookSecret, verifyFirebase } = {}) {
     await mongoose.connect(config.database, config.mongoOptions);
     await Promise.all([
         Category.init(),
@@ -45,6 +47,21 @@ async function start({ stripe = createStripe(), signingSecret = webhookSecret } 
     app.use(flash());
     app.use(passport.initialize());
     app.use(passport.session());
+    app.get('/api/account', (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        if (!req.user) return res.json({ user: null });
+        const { email, role, profile, address } = req.user;
+        res.json({ user: { email, role, profile: { name: profile.name }, address } });
+    });
+    app.post('/api/auth/firebase', firebaseRoute(verifyFirebase));
+    app.post('/api/auth/logout', require('./config/passport').isAuthenticated, (req, res, next) => {
+        req.logout();
+        req.session.destroy(error => {
+            if (error) return next(error);
+            res.clearCookie('connect.sid');
+            res.json({ signedOut: true });
+        });
+    });
 
     app.use((req, res, next) => {
         res.locals.user = req.user;
@@ -59,6 +76,19 @@ async function start({ stripe = createStripe(), signingSecret = webhookSecret } 
             next(error);
         }
     });
+
+    if (process.env.AMAZONPRO_REACT === '1') {
+        const dist = path.join(__dirname, 'frontend', 'dist');
+        const index = path.join(dist, 'index.html');
+        if (!fs.existsSync(index)) throw new Error('Build the React storefront before enabling it.');
+        app.use(express.static(dist, { index: false }));
+        app.get('*', (req, res, next) => {
+            if (req.path === '/api' || req.path.startsWith('/api/') ||
+                req.path.startsWith('/stripe/') || path.extname(req.path) ||
+                req.accepts(['html', 'json']) !== 'html') return next();
+            res.sendFile(index);
+        });
+    }
 
     app.use(require('./routes/main'));
     app.use(require('./routes/user'));
