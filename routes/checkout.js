@@ -25,6 +25,16 @@ function webhook(stripe, secret) {
     };
 }
 
+function orderData(order) {
+    const { _id, status, totalAmount, currency, createdAt, active, requestKey, items } = order;
+    return { _id, status, totalAmount, currency, createdAt, active, requestKey, items };
+}
+
+function checkoutRedirect(req, res, destination) {
+    if (req.path.startsWith('/api/')) return res.json({ redirect: destination });
+    res.redirect(303, destination);
+}
+
 function routes(stripe) {
     const router = express.Router();
 
@@ -33,7 +43,7 @@ function routes(stripe) {
         next();
     }
 
-    router.post('/payment', isAuthenticated, requireStripe, requireCheckoutToken, async (req, res, next) => {
+    router.post(['/payment', '/api/payment'], isAuthenticated, requireStripe, requireCheckoutToken, async (req, res, next) => {
         const { requestKey } = req.body;
         if (typeof requestKey !== 'string' || !/^[a-f0-9-]{36}$/.test(requestKey)) {
             return res.status(400).send('Reload your cart before starting checkout.');
@@ -41,33 +51,40 @@ function routes(stripe) {
 
         let order;
         try {
-            const returnOrigin = 'http://127.0.0.1:' + req.socket.localPort;
+            const configured = req.path.startsWith('/api/') && process.env.REACT_STOREFRONT_ORIGIN;
+            const returnOrigin = configured ? new URL(configured).origin : 'http://127.0.0.1:' + req.socket.localPort;
+            if (!returnOrigin.startsWith('http://') && !returnOrigin.startsWith('https://')) throw new Error('Invalid checkout return origin.');
             order = await getOrder(req.user._id, requestKey, returnOrigin, req.body.cartVersion);
             if (!order.active || order.status === 'paid' || order.requestKey !== requestKey) {
-                return res.redirect(303, '/orders/' + order.id);
+                return checkoutRedirect(req, res, '/orders/' + order.id);
             }
             const session = await ensureSession(stripe, order);
             await reconcileSession(order, session);
             if (session.status === 'open') {
                 const url = new URL(session.url);
                 if (url.origin !== 'https://checkout.stripe.com') throw new Error('Unexpected checkout URL.');
-                return res.redirect(303, url.href);
+                return checkoutRedirect(req, res, url.href);
             }
-            res.redirect(303, '/orders/' + order.id);
+            checkoutRedirect(req, res, '/orders/' + order.id);
         } catch (error) {
-            if (error instanceof CheckoutError) return res.status(error.status).send(error.message);
+            if (error instanceof CheckoutError) {
+                if (req.path.startsWith('/api/')) return res.status(error.status).json({ error: error.message });
+                return res.status(error.status).send(error.message);
+            }
             if (order && error.type?.startsWith('Stripe')) {
                 console.error('Could not open Stripe Checkout:', error.type);
+                if (req.path.startsWith('/api/')) return res.status(503).json({ error: 'Stripe Checkout is temporarily unavailable. Try resuming from Orders.' });
                 req.flash('checkout', 'Stripe Checkout is temporarily unavailable. Use Resume checkout to try again.');
-                return res.redirect(303, '/orders/' + order.id);
+                return checkoutRedirect(req, res, '/orders/' + order.id);
             }
             next(error);
         }
     });
 
-    router.get('/orders', isAuthenticated, async (req, res, next) => {
+    router.get(['/orders', '/api/orders'], isAuthenticated, async (req, res, next) => {
         try {
             const orders = await Order.find({ owner: req.user._id }).sort({ createdAt: -1 }).limit(50);
+            if (req.path === '/api/orders') return res.json(orders.map(orderData));
             res.render('accounts/orders', { orders });
         } catch (error) {
             next(error);
@@ -85,7 +102,7 @@ function routes(stripe) {
         }
     }
 
-    router.get('/orders/:orderId', isAuthenticated, findOwnedOrder, async (req, res, next) => {
+    router.get(['/orders/:orderId', '/api/orders/:orderId'], isAuthenticated, findOwnedOrder, async (req, res, next) => {
         let order = req.order;
         const messages = req.flash('checkout');
         try {
@@ -102,23 +119,26 @@ function routes(stripe) {
             if (req.query.checkout === 'back' && order.active && order.status !== 'paid') {
                 messages.push('You returned from Stripe. Resume or cancel this checkout below.');
             }
-            res.render('accounts/order', { order, messages, checkoutToken: checkoutToken(req), checkoutEnabled: Boolean(stripe) });
+            const settings = { checkoutToken: checkoutToken(req), checkoutEnabled: Boolean(stripe) };
+            if (req.path.startsWith('/api/')) return res.json({ order: orderData(order), ...settings });
+            res.render('accounts/order', { order, messages, ...settings });
         } catch (error) {
             next(error);
         }
     });
 
-    router.post('/orders/:orderId/cancel', isAuthenticated, requireStripe, requireCheckoutToken, findOwnedOrder, async (req, res, next) => {
+    router.post(['/orders/:orderId/cancel', '/api/orders/:orderId/cancel'], isAuthenticated, requireStripe, requireCheckoutToken, findOwnedOrder, async (req, res, next) => {
         const order = req.order;
         try {
             if (order.active && order.status !== 'paid') await cancelCheckout(stripe, order);
-            res.redirect(303, '/orders/' + order.id);
+            checkoutRedirect(req, res, '/orders/' + order.id);
         } catch (error) {
             if (error instanceof CheckoutError) return res.status(error.status).send(error.message);
             if (error.type?.startsWith('Stripe')) {
                 console.error('Could not cancel Stripe Checkout:', error.type);
+                if (req.path.startsWith('/api/')) return res.status(503).json({ error: 'Cancellation could not be confirmed. Check the order before trying again.' });
                 req.flash('checkout', 'Cancellation could not be confirmed. Check the order before trying again.');
-                return res.redirect(303, '/orders/' + order.id);
+                return checkoutRedirect(req, res, '/orders/' + order.id);
             }
             next(error);
         }

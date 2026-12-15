@@ -24,7 +24,7 @@ export async function firebaseSignIn(email: string, password: string, name?: str
             : await signInWithEmailAndPassword(auth, email, password);
         if (name) await updateProfile(credential.user, { displayName: name });
         if (!credential.user.emailVerified) {
-            if (name) await sendEmailVerification(credential.user);
+            if (name) await sendEmailVerification(credential.user, { url: window.location.origin + '/login' });
             return { needsVerification: true };
         }
         const token = await credential.user.getIdToken();

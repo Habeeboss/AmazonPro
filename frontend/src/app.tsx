@@ -3,7 +3,7 @@ import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigat
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { APIError, money, request, searchProducts, send, type Product, type Category, type Cart, type User, type Order } from './api';
-import { firebaseEnabled, firebaseSignIn } from './firebase';
+const firebaseEnabled = Boolean(import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_PROJECT_ID);
 
 const useUI = create<{ drawer: boolean; toast: string; setDrawer: (drawer: boolean) => void; notify: (toast: string) => void }>(set => ({
     drawer: false, toast: '', setDrawer: drawer => set({ drawer }), notify: toast => set({ toast })
@@ -211,6 +211,7 @@ function AuthPage({ signup = false }: { signup?: boolean }) {
         mutationFn: async ({ data, firebase }: { data: FormData; firebase: boolean }) => {
             const values = { email: String(data.get('email')), password: String(data.get('password')), name: String(data.get('name') || '') };
             if (firebase) {
+                const { firebaseSignIn } = await import('./firebase');
                 const result = await firebaseSignIn(values.email, values.password, signup ? values.name : undefined);
                 if (result.needsVerification) {
                     setMessage(signup ? 'Check your email for a verification link, then log in.' : 'Verify your email before signing in.');

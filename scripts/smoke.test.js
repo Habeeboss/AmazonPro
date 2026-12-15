@@ -12,7 +12,7 @@ const { mongoOptions } = require('../config/local');
 
 const port = Number(process.env.MONGODB_TEST_PORT || 27017);
 const databaseUri = 'mongodb://127.0.0.1:' + port + '/amazonpro_smoke_' + randomUUID().replaceAll('-', '');
-const env = { ...process.env, STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '', MONGODB_URI: databaseUri, PORT: '0', SESSION_SECRET: randomUUID() };
+const env = { ...process.env, STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '', SESSION_COOKIE_SECURE: '0', TRUST_LOOPBACK_PROXY: '0', MONGODB_URI: databaseUri, PORT: '0', SESSION_SECRET: randomUUID() };
 const cwd = require('node:path').resolve(__dirname, '..');
 
 function start(script, overrides = {}) {
@@ -167,6 +167,47 @@ test('local MongoDB storefront', { timeout: 45000 }, async t => {
         assert.deepEqual(JSON.parse(account.body), { user: null });
     });
 
+    await t.test('React JSON catalog, Passport session, cart, orders and admin guard', async () => {
+        const json = async (path, method = 'GET', body, cookie) => {
+            const response = await fetch(base + path, { method, redirect: 'manual',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+                body: body === undefined ? undefined : JSON.stringify(body) });
+            return { status: response.status, cookie: response.headers.get('set-cookie')?.split(';')[0],
+                data: await response.json().catch(() => null) };
+        };
+        const categories = await json('/api/categories');
+        assert.equal(categories.status, 200);
+        assert.equal(categories.data.length, 3);
+        assert.equal((await json('/api/products?page=1')).data.products.length, 9);
+        assert.ok((await json('/api/categories/' + category.id + '/products')).data.products.some(item => item._id === product.id));
+        assert.equal((await json('/api/products/' + product.id)).data.name, product.name);
+        assert.equal((await json('/api/cart')).status, 401);
+        const credentials = { name: 'React Shopper', email: 'react-catalog@example.com', password: 'long-passphrase-42' };
+        const signup = await json('/api/auth/signup', 'POST', credentials);
+        assert.equal(signup.status, 200);
+        assert.ok(signup.cookie);
+        const { cookie } = signup;
+        assert.equal((await json('/api/categories', 'POST', { name: 'Denied Category' }, cookie)).status, 403);
+        assert.equal((await json('/api/cart/items', 'POST', { productId: product.id, quantity: -1 }, cookie)).status, 400);
+        assert.equal((await json('/api/cart/items', 'POST', { productId: product.id, quantity: 2, price: .01 }, cookie)).status, 201);
+        let cart = (await json('/api/cart', 'GET', undefined, cookie)).data;
+        assert.equal(cart.total, product.price * 2);
+        const line = cart.items[0]._id;
+        assert.equal((await json('/api/cart/items/' + line, 'PATCH', { quantity: 3, price: .01 }, cookie)).status, 200);
+        cart = (await json('/api/cart', 'GET', undefined, cookie)).data;
+        assert.equal(cart.total, product.price * 3);
+        assert.equal(cart.items[0].quantity, 3);
+        assert.equal((await json('/api/orders', 'GET', undefined, cookie)).data.length, 0);
+        assert.equal((await json('/api/payment', 'POST', cart, cookie)).status, 503);
+        assert.equal((await json('/api/cart/items/' + line, 'DELETE', undefined, cookie)).status, 200);
+        assert.equal((await json('/api/cart', 'GET', undefined, cookie)).data.items.length, 0);
+        assert.equal((await json('/api/account', 'PATCH', { name: 'Updated Shopper', address: 'Test ride' }, cookie)).status, 200);
+        assert.equal((await json('/api/auth/logout', 'POST', {}, cookie)).status, 200);
+        assert.equal((await json('/api/cart', 'GET', undefined, cookie)).status, 401);
+        assert.equal((await json('/api/auth/login', 'POST', credentials)).status, 200);
+        await User.deleteOne({ email: credentials.email });
+    });
+
     const protectedRoutes = [
         ['GET', '/profile'], ['GET', '/edit-profile'], ['POST', '/edit-profile'],
         ['POST', '/logout'], ['GET', '/cart'], ['POST', '/product/' + product.id],
@@ -243,6 +284,42 @@ test('local MongoDB storefront', { timeout: 45000 }, async t => {
         }), '/add-category');
         assert.ok(await Category.exists({ name: 'smoke admin category' }));
     });
+    await t.test('hosted Passport session sets a Secure cookie through the loopback proxy', async () => {
+        const hosted = start('server.js', { SESSION_COOKIE_SECURE: '1', TRUST_LOOPBACK_PROXY: '1' });
+        try {
+            let origin;
+            for (let attempt = 0; attempt < 100 && !origin; attempt++) {
+                origin = hosted.output().match(/Storefront ready at (http:\/\/127\.0\.0\.1:\d+)/)?.[1];
+                if (!origin) await new Promise(resolve => setTimeout(resolve, 100));
+            }
+            assert.ok(origin, hosted.output());
+
+            const credentials = { name: 'Hosted auth check', email: 'hosted-auth@example.invalid', password: 'test-passphrase-36' };
+            const response = await fetch(origin + '/api/auth/signup', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Forwarded-Proto': 'https' },
+                body: JSON.stringify(credentials)
+            });
+            assert.equal(response.status, 200);
+            const session = response.headers.get('set-cookie');
+            assert.match(session, /;\s*Secure(?:;|$)/i);
+            assert.match(session, /;\s*HttpOnly(?:;|$)/i);
+            assert.equal((await request(origin, '/profile', { cookie: session.split(';')[0] })).status, 200);
+
+            const local = await fetch(origin + '/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(credentials)
+            });
+            assert.equal(local.headers.get('set-cookie'), null);
+        } finally {
+            if (hosted.child.exitCode === null && hosted.child.signalCode === null) {
+                hosted.child.kill();
+                await hosted.exit;
+            }
+        }
+    });
+
 });
 
 test('startup fails clearly when MongoDB is unavailable', { timeout: 15000 }, async () => {

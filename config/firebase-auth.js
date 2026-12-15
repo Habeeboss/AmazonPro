@@ -1,13 +1,15 @@
-const { initializeApp, getApps } = require('firebase-admin/app');
-const { getAuth } = require('firebase-admin/auth');
 const User = require('../models/user');
 
 function firebaseVerifier() {
     const projectId = process.env.FIREBASE_PROJECT_ID;
     if (!projectId) return null;
-    if (process.env.NODE_ENV === 'production' && process.env.FIREBASE_AUTH_EMULATOR_HOST) {
-        throw new Error('Firebase Auth emulator cannot be enabled in production.');
+    const emulator = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+    if (emulator && (process.env.NODE_ENV === 'production' || !projectId.startsWith('demo-') ||
+        !/^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(emulator))) {
+        throw new Error('Firebase Auth emulator requires a local demo project outside production.');
     }
+    const { initializeApp, getApps } = require('firebase-admin/app');
+    const { getAuth } = require('firebase-admin/auth');
     const name = 'amazonpro-auth';
     const app = getApps().find(candidate => candidate.name === name) || initializeApp({ projectId }, name);
     return token => getAuth(app).verifyIdToken(token);

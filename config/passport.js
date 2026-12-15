@@ -17,12 +17,17 @@ passport.use('local-login', new Strategy({ usernameField: 'email' }, (email, pas
 
 function isAuthenticated(req, res, next) {
     if (req.isAuthenticated()) return next();
-    if (req.accepts(['html', 'json']) === 'json') return res.status(401).json({ error: 'Log in to continue.' });
+    if (req.path.startsWith('/api/') || req.accepts(['html', 'json']) === 'json') {
+        return res.status(401).json({ error: 'Log in to continue.' });
+    }
     res.redirect('/login');
 }
 
 function isAdmin(req, res, next) {
     if (req.user.role === 'admin') return next();
+    if (req.path.startsWith('/api/') || req.accepts(['html', 'json']) === 'json') {
+        return res.status(403).json({ error: 'Administrator access required.' });
+    }
     res.status(403).send('Administrator access required.');
 }
 

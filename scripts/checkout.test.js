@@ -193,6 +193,11 @@ test('checkout integration with MongoDB and a simulated Stripe API', { timeout: 
         assert.equal(await Order.countDocuments(), 1);
         const session = [...provider.sessions.values()][0];
         const order = await Order.findById(session.metadata.orderId);
+        const reactCheckout = await request(base, '/api/payment', { cookie, method: 'POST', form });
+        assert.equal(reactCheckout.status, 200);
+        assert.equal(JSON.parse(reactCheckout.body).redirect, session.url);
+        const reactOrder = await request(base, '/api/orders/' + order.id, { cookie });
+        assert.equal(JSON.parse(reactOrder.body).order.status, 'pending');
         assert.equal(order.totalAmount, 2468);
         assert.equal(session.amount_total, 2468);
         assert.equal(order.items[0].unitAmount, 1234);
@@ -217,6 +222,9 @@ test('checkout integration with MongoDB and a simulated Stripe API', { timeout: 
         assert.equal(paid.status, 'paid');
         assert.equal(paid.active, false);
         assert.equal(paid.stripePaymentIntentId, session.payment_intent);
+        const reactPaid = JSON.parse((await request(base, '/api/orders/' + order.id, { cookie })).body).order;
+        assert.equal(reactPaid.status, 'paid');
+        assert.equal(reactPaid.stripePaymentIntentId, undefined);
 
         const duplicate = await webhook(base, 'checkout.session.completed', session, { id: eventId });
         assert.equal(duplicate.status, 200);

@@ -6,3 +6,5 @@ npm-debug.log*
 frontend/dist/
 frontend/.env*.local
 frontend/.env
+firebase-debug.log
+firebase-debug.*.log

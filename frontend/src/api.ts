@@ -17,8 +17,10 @@ export async function request<T>(url: string, options: RequestInit = {}): Promis
     if (options.body) headers.set('Content-Type', 'application/json');
     const response = await fetch(url, { ...options, headers, credentials: 'same-origin' });
     if (!response.ok) {
-        const payload = await response.json().catch(() => null);
-        throw new APIError(response.status, payload?.error || 'The request could not be completed.');
+        const type = response.headers.get('content-type') ?? '';
+        const detail = type.includes('application/json') ? (await response.json().catch(() => null))?.error
+            : type.startsWith('text/plain') ? await response.text() : null;
+        throw new APIError(response.status, detail || 'The request could not be completed.');
     }
     return response.json();
 }

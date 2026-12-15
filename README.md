@@ -89,7 +89,43 @@ Save a JSON workload with `queries` (sanitized terms, including repeats to repre
 
 Install frontend dependencies with `npm ci --prefix frontend`. Run the Express backend on port 3000, then run `npm run dev --prefix frontend` and open the origin Vite prints. Run `npm run build --prefix frontend` for the production build. Set `AMAZONPRO_REACT=1` before starting Express to serve the built SPA. The default startup continues to serve the EJS storefront during the migration.
 
+The React routes use JSON endpoints alongside the legacy EJS routes. Local signup and login still use Passport. When using Vite with Stripe sandbox checkout, set `REACT_STOREFRONT_ORIGIN=http://127.0.0.1:5173` in the Express process so Stripe returns the shopper to the Vite site. The built storefront on Express uses its own origin for loopback testing.
+
 Firebase sign-in is optional. Enable Email/Password in your Firebase project. Put the public web config in `frontend/.env.local` as `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_AUTH_DOMAIN`, and `VITE_FIREBASE_APP_ID`. Set `FIREBASE_PROJECT_ID` to the same project in the Express process. The frontend sends Firebase's ID JWT in an Authorization header. Express verifies it with Firebase Admin, requires verified email, and creates an AmazonPro session. Firebase identities are keyed by UID, and an existing Passport account with the same email requires its existing login. Keep service-account credentials outside the frontend and repository.
+
+### Local Firebase authentication test
+
+The demo uses Firebase's Authentication Emulator and the existing local staging catalog. It does not send real email. Run each service in a separate PowerShell window from the project directory.
+
+```powershell
+npx --yes firebase-tools emulators:start --only auth --project demo-amazonpro
+```
+
+```powershell
+$env:NODE_ENV = 'development'
+$env:MONGODB_URI = 'mongodb://127.0.0.1:27017/amazonpro_catalog_staging'
+$env:PORT = '3004'
+$env:FIREBASE_PROJECT_ID = 'demo-amazonpro'
+$env:FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099'
+npm start
+```
+
+```powershell
+$env:AMAZONPRO_API_ORIGIN = 'http://127.0.0.1:3004'
+$env:VITE_FIREBASE_PROJECT_ID = 'demo-amazonpro'
+$env:VITE_FIREBASE_API_KEY = 'demo-key'
+$env:VITE_FIREBASE_AUTH_DOMAIN = 'demo-amazonpro.firebaseapp.com'
+$env:VITE_FIREBASE_AUTH_EMULATOR_URL = 'http://127.0.0.1:9099'
+npm run dev --prefix frontend -- --port 5174 --strictPort
+```
+
+Open [React Firebase staging](http://127.0.0.1:5174/signup). Choose **Sign up with Firebase**, open the verification link printed by the emulator, then choose **Log in with Firebase**. From a fourth terminal, run `node scripts/smoke-firebase.js` for a repeatable check of both authentication paths.
+
+### Hosted Firebase on HTTPS staging
+
+1. Register the staging web app in your Firebase project, enable Email/Password, and add the exact staging hostname to Authentication's authorized domains. Build with the web app's public `VITE_FIREBASE_*` configuration and set `FIREBASE_PROJECT_ID` to the same project on Express. Leave the Firebase emulator variables unset. [Firebase password authentication](https://firebase.google.com/docs/auth/web/password-auth) · [Email action redirects](https://firebase.google.com/docs/auth/web/passing-state-in-email-actions)
+2. Serve the built React app and `/api` on the same HTTPS origin. Set `AMAZONPRO_REACT=1`, a stable `SESSION_SECRET`, and `SESSION_COOKIE_SECURE=1`. If a trusted reverse proxy connects over loopback and terminates HTTPS, have it overwrite `X-Forwarded-Proto` and set `TRUST_LOOPBACK_PROXY=1` in Express.
+3. Test with a new mailbox you control. Use **Sign up with Firebase**, confirm unverified login is blocked, open the delivered verification link, and sign in with Firebase. Reload `/profile` to confirm the session holds, then sign out and confirm the page is protected again. With a separate test account, run the same signup/login/logout checks using the regular Passport buttons.
 
 ## Before deployment
 

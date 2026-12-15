@@ -25,6 +25,8 @@ async function start({ stripe = createStripe(), signingSecret = webhookSecret, v
 
     const app = express();
     app.disable('x-powered-by');
+    if (config.trustLoopbackProxy) app.set('trust proxy', 'loopback');
+    app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
     app.set('views', path.join(__dirname, 'views'));
     app.engine('ejs', engine);
     app.set('view engine', 'ejs');
@@ -42,7 +44,7 @@ async function start({ stripe = createStripe(), signingSecret = webhookSecret, v
         secret: config.sessionSecret,
         resave: false,
         saveUninitialized: false,
-        cookie: { httpOnly: true, sameSite: 'lax', maxAge: 86400000 }
+        cookie: { httpOnly: true, sameSite: 'lax', secure: config.secureSessionCookie, maxAge: 86400000 }
     }));
     app.use(flash());
     app.use(passport.initialize());
@@ -95,10 +97,12 @@ async function start({ stripe = createStripe(), signingSecret = webhookSecret, v
     app.use(require('./routes/admin'));
     app.use(checkout.routes(stripe));
     app.use('/api', require('./api/api'));
+    app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found.' }));
 
     app.use((error, req, res, next) => {
         console.error('Request failed:', error.name);
         if (res.headersSent) return next(error);
+        if (req.path.startsWith('/api/')) return res.status(500).json({ error: 'The request could not be completed.' });
         res.status(500).send('The request could not be completed.');
     });
 
