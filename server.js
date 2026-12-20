@@ -25,7 +25,8 @@ async function start({ stripe = createStripe(), signingSecret = webhookSecret, v
 
     const app = express();
     app.disable('x-powered-by');
-    if (config.trustLoopbackProxy) app.set('trust proxy', 'loopback');
+    if (config.trustRenderProxy) app.set('trust proxy', 1);
+    else if (config.trustLoopbackProxy) app.set('trust proxy', 'loopback');
     app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
     app.set('views', path.join(__dirname, 'views'));
     app.engine('ejs', engine);
@@ -106,8 +107,8 @@ async function start({ stripe = createStripe(), signingSecret = webhookSecret, v
         res.status(500).send('The request could not be completed.');
     });
 
-    const server = app.listen(config.port, '127.0.0.1', () => {
-        console.log('Storefront ready at http://127.0.0.1:' + server.address().port);
+    const server = app.listen(config.port, config.bindHost, () => {
+        console.log('Storefront ready at http://' + config.bindHost + ':' + server.address().port);
     });
     server.on('error', async error => {
         console.error('Storefront could not listen:', error.code);
