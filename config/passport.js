@@ -3,16 +3,25 @@ const { Strategy } = require('passport-local');
 const User = require('../models/user');
 
 passport.serializeUser((user, done) => done(null, user._id));
-passport.deserializeUser((id, done) => {
-    User.findById(id, (error, user) => done(error, user));
+passport.deserializeUser(async (id, done) => {
+    let user;
+    try {
+        user = await User.findById(id);
+    } catch (error) {
+        return done(error);
+    }
+    done(null, user);
 });
 
-passport.use('local-login', new Strategy({ usernameField: 'email' }, (email, password, done) => {
-    User.findOne({ email }, (error, user) => {
-        if (error) return done(error);
-        if (!user || !user.password || !user.comparePassword(password)) return done(null, false);
-        done(null, user);
-    });
+passport.use('local-login', new Strategy({ usernameField: 'email' }, async (email, password, done) => {
+    let user;
+    try {
+        user = await User.findOne({ email });
+        if (!user || !user.password || !user.comparePassword(password)) user = false;
+    } catch (error) {
+        return done(error);
+    }
+    done(null, user);
 }));
 
 function isAuthenticated(req, res, next) {

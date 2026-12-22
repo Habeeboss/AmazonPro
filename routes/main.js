@@ -34,7 +34,7 @@ async function getCart(owner) {
 router.get(['/cart', '/api/cart'], isAuthenticated, async (req, res, next) => {
     try {
         const foundCart = await getCart(req.user._id);
-        await foundCart.populate('items.item').execPopulate();
+        await foundCart.populate('items.item');
         const activeOrder = req.app.locals.checkoutEnabled
             ? await Order.findOne({ owner: req.user._id, active: true }).select('_id') : null;
         const options = { cartVersion: cartVersion(foundCart), checkoutToken: checkoutToken(req), requestKey: randomUUID() };
@@ -95,7 +95,7 @@ async function removeCartLine(req, res, next) {
             { _id: cart._id, items: { $elemMatch: { _id: item._id, price: item.price, quantity: item.quantity } } },
             { $pull: { items: { _id: item._id } }, $inc: { total: -item.price } }
         );
-        if (!result.nModified) return res.sendStatus(404);
+        if (!result.modifiedCount) return res.sendStatus(404);
         if (req.params.lineId) return res.json({ updated: true });
         req.flash('remove', 'Item removed.');
         res.redirect('/cart');
@@ -124,7 +124,7 @@ router.patch('/api/cart/items/:lineId', isAuthenticated, async (req, res, next) 
             { _id: cart._id, items: { $elemMatch: { _id: line._id, price: line.price, quantity: line.quantity } } },
             { $set: { 'items.$.quantity': quantity, 'items.$.price': price }, $inc: { total: price - line.price } }
         );
-        if (!result.n) return res.status(409).json({ error: 'Your cart changed. Try again.' });
+        if (!result.matchedCount) return res.status(409).json({ error: 'Your cart changed. Try again.' });
         res.json({ updated: true });
     } catch (error) { next(error); }
 });
@@ -179,29 +179,28 @@ router.get('/about', function(req, res) {
     res.render('main/about');
 });
 
-router.get('/products/:id', function(req, res, next) {
-    Product
-    .find({ category: req.params.id})
-    .populate('category')
-    .exec(function(err, products) {
-        if (err) return next(err);
-        res.render('main/category', {
-            products: products
-        });
-    });
+router.get('/products/:id', async function(req, res, next) {
+    try {
+        const products = await Product.find({ category: req.params.id }).populate('category');
+        res.render('main/category', { products });
+    } catch (error) {
+        next(error);
+    }
 });
 
 
-router.get(['/product/:id', '/api/products/:id'], function(req, res, next) {
+router.get(['/product/:id', '/api/products/:id'], async function(req, res, next) {
     if (!/^[a-f0-9]{24}$/i.test(req.params.id)) return res.sendStatus(404);
-    Product.findById(req.params.id).populate('category').exec(function(err, product) {
-        if (err) return next(err);
+    try {
+        const product = await Product.findById(req.params.id).populate('category');
         if (!product) return res.sendStatus(404);
         if (req.path.startsWith('/api/')) return res.json(product);
         res.render('main/product', {
             product: product
         });
-    });
+    } catch (error) {
+        next(error);
+    }
 });
 
 module.exports = router;

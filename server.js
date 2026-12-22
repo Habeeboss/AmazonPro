@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const mongoose = require('mongoose');
 const engine = require('ejs-mate');
 const session = require('express-session');
-const MongoStore = require('connect-mongo')(session);
+const { MongoStore } = require('connect-mongo');
 const passport = require('passport');
 const flash = require('express-flash');
 const morgan = require('morgan');
@@ -38,7 +38,10 @@ async function start({ stripe = createStripe(), signingSecret = webhookSecret, v
     app.use(express.json());
     app.use(express.urlencoded({ extended: false }));
 
-    const store = new MongoStore({ mongooseConnection: mongoose.connection });
+    const store = MongoStore.create({
+        client: mongoose.connection.getClient(),
+        dbName: mongoose.connection.name
+    });
     store.on('error', error => console.error('Session store error:', error.name));
     app.use(session({
         store,

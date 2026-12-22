@@ -9,9 +9,6 @@ module.exports = {
     trustLoopbackProxy: process.env.TRUST_LOOPBACK_PROXY === '1',
     trustRenderProxy: process.env.TRUST_RENDER_PROXY === '1',
     mongoOptions: {
-        useNewUrlParser: true,
-        useUnifiedTopology: true,
-        useCreateIndex: true,
         serverSelectionTimeoutMS: 5000
     }
 };

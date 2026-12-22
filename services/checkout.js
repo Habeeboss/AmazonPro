@@ -97,7 +97,7 @@ async function ensureSession(stripe, order) {
         _id: order._id,
         $or: [{ stripeSessionId: { $exists: false } }, { stripeSessionId: session.id }]
     }, { $set: { stripeSessionId: session.id } });
-    if (!saved.n) throw new Error('Order is already linked to a different Stripe session.');
+    if (!saved.matchedCount) throw new Error('Order is already linked to a different Stripe session.');
     return session;
 }
 

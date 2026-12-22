@@ -5,7 +5,7 @@ const { mongoOptions } = require('../config/local');
 const Category = require('../models/category');
 const Product = require('../models/product');
 
-const database = 'mongodb://127.0.0.1:27017/amazonpro_catalog_staging';
+const localDatabase = 'mongodb://127.0.0.1:27017/amazonpro_catalog_staging';
 
 function validateCatalog(payload) {
     assert.ok(Array.isArray(payload?.products) && payload.products.length > 0, 'Expected a non-empty products array.');
@@ -31,7 +31,17 @@ function validateCatalog(payload) {
 }
 
 async function importCatalog() {
-    const file = process.argv[2] || '.local/dummyjson-products.json';
+    const args = process.argv.slice(2);
+    const atlas = args[0] === '--atlas';
+    if (atlas) args.shift();
+    assert.ok(args.length <= 1 && !args[0]?.startsWith('--'), 'Usage: node scripts/import-dummyjson.js [--atlas] [file]');
+    const file = args[0] || '.local/dummyjson-products.json';
+    const database = atlas ? process.env.MONGODB_URI : localDatabase;
+    if (atlas) {
+        assert.ok(database?.startsWith('mongodb+srv://') && URL.canParse(database),
+            'Set MONGODB_URI to your Atlas SRV connection URI.');
+        assert.ok(new URL(database).pathname.length > 1, 'Specify the staging database in MONGODB_URI.');
+    }
     const products = validateCatalog(JSON.parse(await fs.readFile(file, 'utf8')));
     await mongoose.connect(database, mongoOptions);
     await Promise.all([Category.init(), Product.init()]);
@@ -41,7 +51,7 @@ async function importCatalog() {
         const category = await Category.findOneAndUpdate(
             { name },
             { $setOnInsert: { name } },
-            { upsert: true, new: true, useFindAndModify: false }
+            { upsert: true, new: true }
         );
         categories.set(name, category._id);
     }
@@ -58,12 +68,14 @@ async function importCatalog() {
         products: products.length,
         categories: categories.size,
         inserted: result.upsertedCount,
-        modified: result.modifiedCount
+        modified: result.modifiedCount,
+        storedProducts: await Product.countDocuments({ sampleKey: { $in: products.map(product => product.sampleKey) } }),
+        storedCategories: await Category.countDocuments({ name: { $in: [...categories.keys()] } })
     }));
 }
 
 importCatalog().catch(error => {
-    console.error(error.message);
+    console.error(error instanceof assert.AssertionError ? error.message : 'Catalog import failed (' + error.name + ').');
     process.exitCode = 1;
 }).finally(() => mongoose.disconnect());
 

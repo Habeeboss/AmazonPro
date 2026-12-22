@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 
-const storefront = 'http://127.0.0.1:5174';
+const storefront = process.env.FIREBASE_SMOKE_ORIGIN || 'http://127.0.0.1:5174';
 const emulator = 'http://127.0.0.1:9099';
 const projectId = 'demo-amazonpro';
 const password = randomUUID();

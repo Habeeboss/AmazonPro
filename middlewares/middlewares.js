@@ -1,25 +1,13 @@
-var Cart = require('../models/cart')
+const Cart = require('../models/cart');
 
-module.exports = function(req, res, next) {
+module.exports = async function(req, res, next) {
+    if (!req.user) return next();
 
-    if (req.user) {
-        var total = 0;
-        Cart.findOne({ owner: req.user._id },  function(err, cart){
-            if (err) return next(err);
-            if (cart) {
-                for (var i = 0; i < cart.items.length; i++) {
-                total += cart.items[i].quantity;
-            }
-            res.locals.cart = total;
-            } else {
-            res.locals.cart = 0;
-            }
-            next();
-        });
-    } else {
-        next();
+    try {
+        const cart = await Cart.findOne({ owner: req.user._id });
+        res.locals.cart = cart ? cart.items.reduce((total, item) => total + item.quantity, 0) : 0;
+    } catch (error) {
+        return next(error);
     }
-}
-
-
-
+    next();
+};

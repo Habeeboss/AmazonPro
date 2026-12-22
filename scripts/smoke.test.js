@@ -284,7 +284,7 @@ test('local MongoDB storefront', { timeout: 45000 }, async t => {
         }), '/add-category');
         assert.ok(await Category.exists({ name: 'smoke admin category' }));
     });
-    await t.test('hosted Passport session sets a Secure cookie through the loopback proxy', async () => {
+    await t.test('hosted Passport session sets a Secure cookie and persists across app processes', async () => {
         const hosted = start('server.js', { SESSION_COOKIE_SECURE: '1', TRUST_LOOPBACK_PROXY: '1' });
         try {
             let origin;
@@ -304,7 +304,11 @@ test('local MongoDB storefront', { timeout: 45000 }, async t => {
             const session = response.headers.get('set-cookie');
             assert.match(session, /;\s*Secure(?:;|$)/i);
             assert.match(session, /;\s*HttpOnly(?:;|$)/i);
-            assert.equal((await request(origin, '/profile', { cookie: session.split(';')[0] })).status, 200);
+            const cookie = session.split(';')[0];
+            assert.equal((await request(origin, '/profile', { cookie })).status, 200);
+            const otherProcess = await request(base, '/api/account', { cookie });
+            assert.equal(otherProcess.status, 200);
+            assert.equal(JSON.parse(otherProcess.body).user.email, credentials.email);
 
             const local = await fetch(origin + '/api/auth/login', {
                 method: 'POST',
