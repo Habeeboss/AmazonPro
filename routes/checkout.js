@@ -51,9 +51,13 @@ function routes(stripe) {
 
         let order;
         try {
-            const configured = req.path.startsWith('/api/') && process.env.REACT_STOREFRONT_ORIGIN;
-            const returnOrigin = configured ? new URL(configured).origin : 'http://127.0.0.1:' + req.socket.localPort;
-            if (!returnOrigin.startsWith('http://') && !returnOrigin.startsWith('https://')) throw new Error('Invalid checkout return origin.');
+            const configured = (req.path.startsWith('/api/') && process.env.REACT_STOREFRONT_ORIGIN)
+                || process.env.RENDER_EXTERNAL_URL;
+            const returnUrl = new URL(configured || 'http://127.0.0.1:' + req.socket.localPort);
+            if (!['http:', 'https:'].includes(returnUrl.protocol) || (process.env.RENDER_EXTERNAL_URL && returnUrl.protocol !== 'https:')) {
+                throw new Error('Invalid checkout return origin.');
+            }
+            const returnOrigin = returnUrl.origin;
             order = await getOrder(req.user._id, requestKey, returnOrigin, req.body.cartVersion);
             if (!order.active || order.status === 'paid' || order.requestKey !== requestKey) {
                 return checkoutRedirect(req, res, '/orders/' + order.id);

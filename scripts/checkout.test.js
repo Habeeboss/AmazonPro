@@ -40,6 +40,8 @@ function mockStripe() {
                 currency: input.get('line_items[0][price_data][currency]'),
                 client_reference_id: input.get('client_reference_id'),
                 metadata: { orderId },
+                success_url: input.get('success_url'),
+                cancel_url: input.get('cancel_url'),
                 payment_intent: 'pi_test_' + orderId,
                 url: 'https://checkout.stripe.com/c/pay/' + id
             };
@@ -115,7 +117,8 @@ test('checkout integration with MongoDB and a simulated Stripe API', { timeout: 
         "); require('./server').start({ stripe, signingSecret: " + JSON.stringify(signingSecret) +
         " }).catch(error => { console.error(error.message); process.exit(1); });";
     const child = spawn(process.execPath, ['-e', boot], {
-        cwd, env: { ...process.env, PORT: '0', MONGODB_URI: databaseUri, SESSION_SECRET: randomUUID() }
+        cwd, env: { ...process.env, PORT: '0', MONGODB_URI: databaseUri, SESSION_SECRET: randomUUID(),
+            RENDER_EXTERNAL_URL: 'https://storefront.example.invalid', REACT_STOREFRONT_ORIGIN: '' }
     });
     const childExit = once(child, 'exit');
     let output = '';
@@ -171,6 +174,8 @@ test('checkout integration with MongoDB and a simulated Stripe API', { timeout: 
         const session = provider.sessions.get(open.location.split('/').pop());
         assert.ok(session, open.location);
         const order = await Order.findById(session.metadata.orderId);
+        assert.equal(session.success_url, 'https://storefront.example.invalid/orders/' + order.id + '?checkout=return');
+        assert.equal(session.cancel_url, 'https://storefront.example.invalid/orders/' + order.id + '?checkout=back');
         return { form, session, order };
     }
 
