@@ -15,7 +15,7 @@ function firebaseAuth() {
     return getAuth(app);
 }
 
-function firebaseRoute(verify, otpRequired = false) {
+function firebaseRoute(verify) {
     if (verify === undefined) {
         const auth = firebaseAuth();
         if (auth) verify = token => auth.verifyIdToken(token);
@@ -31,8 +31,8 @@ function firebaseRoute(verify, otpRequired = false) {
         } catch {
             return res.status(401).json({ error: 'The Firebase ID token is invalid or expired.' });
         }
-        if (otpRequired && (identity.firebase?.sign_in_provider !== 'custom' || identity.amazonproEmailOtp !== true)) {
-            return res.status(403).json({ error: 'Sign in with an email code.' });
+        if (identity.firebase?.sign_in_provider !== 'google.com') {
+            return res.status(403).json({ error: 'Continue with Google to sign in.' });
         }
 
         const email = typeof identity.email === 'string' && identity.email.trim().toLowerCase();
@@ -65,4 +65,4 @@ function firebaseRoute(verify, otpRequired = false) {
     };
 }
 
-module.exports = { firebaseRoute, firebaseAuth };
+module.exports = { firebaseRoute };

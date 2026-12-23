@@ -63,7 +63,7 @@ async function start({ stripe = createStripe(), signingSecret = webhookSecret, v
         res.json({ user: { email, role, profile: { name: profile.name }, address } });
     });
     app.use('/api/auth/otp', require('./routes/email-otp')(otp));
-    app.post('/api/auth/firebase', firebaseRoute(verifyFirebase, Boolean(otp)));
+    app.post('/api/auth/firebase', firebaseRoute(verifyFirebase));
     app.post('/api/auth/logout', require('./config/passport').isAuthenticated, (req, res, next) => {
         req.logout();
         req.session.destroy(error => {

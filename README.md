@@ -91,7 +91,7 @@ Install frontend dependencies with `npm ci --prefix frontend`. Run the Express b
 
 The React routes use JSON endpoints alongside the legacy EJS routes. Local signup and login still use Passport. When using Vite with Stripe sandbox checkout, set `REACT_STOREFRONT_ORIGIN=http://127.0.0.1:5173` in the Express process so Stripe returns the shopper to the Vite site. The built storefront on Express uses its own origin for loopback testing.
 
-Firebase sign-in is optional. Enable Email/Password in your Firebase project. Put the public web config in `frontend/.env.local` as `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_AUTH_DOMAIN`, and `VITE_FIREBASE_APP_ID`. Set `FIREBASE_PROJECT_ID` to the same project in the Express process. The frontend sends Firebase's ID JWT in an Authorization header. Express verifies it with Firebase Admin, requires verified email, and creates an AmazonPro session. Firebase identities are keyed by UID, and an existing Passport account with the same email requires its existing login. Keep service-account credentials outside the frontend and repository.
+Firebase sign-in is optional. Enable Google in your Firebase project. Put the public web config in `frontend/.env.local` as `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_AUTH_DOMAIN`, and `VITE_FIREBASE_APP_ID`. Set `FIREBASE_PROJECT_ID` to the same project in the Express process. The frontend sends Firebase's ID JWT in an Authorization header. Express verifies it with Firebase Admin, requires verified email, and creates an AmazonPro session. Firebase identities are keyed by UID, and an existing Passport account with the same email requires its existing login. Keep service-account credentials outside the frontend and repository.
 
 ### Local Firebase authentication test
 
@@ -119,17 +119,17 @@ $env:VITE_FIREBASE_AUTH_EMULATOR_URL = 'http://127.0.0.1:9099'
 npm run dev --prefix frontend -- --port 5174 --strictPort
 ```
 
-With `EMAIL_OTP_ENABLED` unset, run `node scripts/smoke-firebase.js` from a fourth terminal to exercise the legacy Firebase ID-token exchange and Passport APIs against the emulator. This script verifies the legacy email-link sequence through the emulator APIs. For a hosted numeric-code test, enable the SMTP and Firebase Admin settings below.
+With `EMAIL_OTP_ENABLED` unset, run `node scripts/smoke-firebase.js` from a fourth terminal to exercise the Google ID-token exchange and Passport APIs against the local emulator.
 
 ### Hosted Firebase on HTTPS staging
 
 For numeric email codes, set `EMAIL_OTP_ENABLED=1`, `EMAIL_OTP_SECRET` (a dedicated random secret of at least 32 bytes), and `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` in the server environment. Nodemailer requires TLS. Use port 465 for implicit TLS or a provider-supported STARTTLS port such as 587. Render Free blocks SMTP ports 25, 465, and 587. Use a paid instance or an SMTP relay with a supported alternate port such as 2525. [Render outbound port rules](https://render.com/docs/outbound-connections)
 
-For Firebase OTP, configure Firebase Admin credentials with permission to manage Firebase Auth users and sign custom tokens. On Render, mount the service-account credential as a Secret File and set `GOOGLE_APPLICATION_CREDENTIALS` to its path. Keep the existing Firebase project ID and Vite web settings. Customers can enter an email code for Firebase signup or login in React. AmazonPro password signup also requires a code when enabled, and **Forgot password?** uses a separate code. Resetting a Passport password invalidates that user's existing sessions.
+AmazonPro password signup requires a code when enabled, and **Forgot password?** uses a separate code. Resetting a Passport password invalidates that user’s existing sessions. Google sign-in uses Firebase’s popup and does not require SMTP or a Firebase Admin service-account key for the existing ID-token verification path.
 
-1. Register the staging web app in your Firebase project, enable Email/Password, and add the exact staging hostname to Authentication's authorized domains. Build with the web app's public `VITE_FIREBASE_*` configuration and set `FIREBASE_PROJECT_ID` to the same project on Express. Leave the Firebase emulator variables unset. [Firebase password authentication](https://firebase.google.com/docs/auth/web/password-auth) · [Email action redirects](https://firebase.google.com/docs/auth/web/passing-state-in-email-actions)
+1. Register the staging web app in Firebase, enable Google in Authentication → Sign-in method, and add the staging hostname to Authentication’s authorized domains. Build with the public `VITE_FIREBASE_*` settings, including `VITE_FIREBASE_AUTH_DOMAIN`, and set `FIREBASE_PROJECT_ID` to the same project on Express. Leave the Firebase emulator variables unset. [Firebase Google sign-in](https://firebase.google.com/docs/auth/web/google-signin)
 2. Serve the built React app and `/api` on the same HTTPS origin. Set `AMAZONPRO_REACT=1`, a stable `SESSION_SECRET`, and `SESSION_COOKIE_SECURE=1`. If a trusted reverse proxy connects over loopback and terminates HTTPS, have it overwrite `X-Forwarded-Proto` and set `TRUST_LOOPBACK_PROXY=1` in Express.
-3. Test with a new mailbox you control. Use **Sign up with Firebase**, confirm unverified login is blocked, open the delivered verification link, and sign in with Firebase. Reload `/profile` to confirm the session holds, then sign out and confirm the page is protected again. With a separate test account, run the same signup/login/logout checks using the regular Passport buttons.
+3. Choose **Continue with Google**, select a Google account, and reload `/profile` to verify the AmazonPro session. Sign out and repeat with the same Google account to verify returning login. Use a separate account to test Passport signup and password reset with email codes.
 
 ## Before deployment
 

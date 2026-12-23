@@ -2,7 +2,7 @@ const { createHmac, randomInt } = require('node:crypto');
 const nodemailer = require('nodemailer');
 const EmailOtp = require('../models/email-otp');
 
-const purposes = new Set(['signup', 'firebase', 'reset']);
+const purposes = new Set(['signup', 'reset']);
 const lifetime = 10 * 60_000;
 const cooldown = 60_000;
 
@@ -29,7 +29,7 @@ function createEmailOtp() {
         try {
             await transporter.sendMail({
                 from: SMTP_FROM, to: { address: email }, subject: 'Your AmazonPro verification code',
-                text: 'Your AmazonPro code to ' + { signup: 'verify your signup', firebase: 'sign in', reset: 'reset your password' }[purpose] +
+                text: 'Your AmazonPro code to ' + { signup: 'verify your signup', reset: 'reset your password' }[purpose] +
                     ' is ' + code + '. It expires in 10 minutes.'
             });
         } catch (error) {

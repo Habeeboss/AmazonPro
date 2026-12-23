@@ -3,7 +3,6 @@ import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigat
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { APIError, money, request, searchProducts, send, type Product, type Category, type Cart, type User, type Order } from './api';
-const firebaseEnabled = Boolean(import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_PROJECT_ID);
 
 const useUI = create<{ drawer: boolean; toast: string; setDrawer: (drawer: boolean) => void; notify: (toast: string) => void }>(set => ({
     drawer: false, toast: '', setDrawer: drawer => set({ drawer }), notify: toast => set({ toast })
@@ -202,16 +201,23 @@ function Guard({ children, admin = false }: { children: ReactNode; admin?: boole
 
 function AuthPage({ signup = false }: { signup?: boolean }) {
     const [message, setMessage] = useState('');
-    const [mode, setMode] = useState<'password' | 'firebase' | 'reset'>('password');
+    const [mode, setMode] = useState<'password' | 'reset'>('password');
     const [sentEmail, setSentEmail] = useState('');
     const otp = useQuery({ queryKey: ['email-otp'], queryFn: () => request<{ enabled: boolean }>('/api/auth/otp') });
+    const firebase = useQuery({ queryKey: ['firebase-client'], queryFn: () => import('./firebase'), staleTime: Infinity });
     const otpEnabled = Boolean(otp.data?.enabled);
-    const purpose = mode === 'firebase' ? 'firebase' : mode === 'reset' ? 'reset' : signup && otpEnabled ? 'signup' : null;
+    const purpose = mode === 'reset' ? 'reset' : signup && otpEnabled ? 'signup' : null;
     const location = useLocation();
     const nav = useNavigate();
     const query = useQueryClient();
     const target: unknown = location.state?.from;
     const next = typeof target === 'string' && /^\/(?![\/\\])/.test(target) ? target : '/profile';
+    async function onSignedIn() {
+        query.removeQueries({ queryKey: ['cart'] });
+        await query.invalidateQueries({ queryKey: ['user'] });
+        nav(next, { replace: true });
+    }
+    const google = useMutation({ mutationFn: (signIn: () => Promise<void>) => signIn(), onSuccess: onSignedIn });
     const auth = useMutation({
         mutationFn: async (data: FormData) => {
             const values = { email: String(data.get('email')).trim(), password: String(data.get('password') || ''),
@@ -228,13 +234,8 @@ function AuthPage({ signup = false }: { signup?: boolean }) {
                 setMessage('If this email has a password account, you can now log in with the new password.');
                 return;
             }
-            if (mode === 'firebase') {
-                const { firebaseSignIn } = await import('./firebase');
-                await firebaseSignIn(values.email, values.code, signup ? values.name : undefined);
-            } else await send('/api/auth/' + (signup ? 'signup' : 'login'), values);
-            query.removeQueries({ queryKey: ['cart'] });
-            await query.invalidateQueries({ queryKey: ['user'] });
-            nav(next, { replace: true });
+            await send('/api/auth/' + (signup ? 'signup' : 'login'), values);
+            await onSignedIn();
         }
     });
     function switchMode(value: typeof mode) {
@@ -257,16 +258,23 @@ function AuthPage({ signup = false }: { signup?: boolean }) {
             ? <input name="email" value={sentEmail} readOnly />
             : <input name="email" required type="email" autoComplete="email" />}</label>
         {purpose && sentEmail && <label>Email code<input name="code" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" /></label>}
-        {mode !== 'firebase' && (!purpose || sentEmail) && <label>{mode === 'reset' ? 'New password' : 'Password'}
+        {(!purpose || sentEmail) && <label>{mode === 'reset' ? 'New password' : 'Password'}
           <input name="password" required type="password" minLength={signup || mode === 'reset' ? 8 : undefined} autoComplete={signup || mode === 'reset' ? 'new-password' : 'current-password'} /></label>}
         {auth.error && <p role="alert" className="error">{auth.error.message}</p>}
         {message && <p role="status">{message}</p>}
-        <button className="primary" disabled={auth.isPending}>{auth.isPending ? 'Please wait…' :
+        <button className="primary" disabled={auth.isPending || google.isPending}>{auth.isPending ? 'Please wait…' :
             purpose && !sentEmail ? 'Send email code' : mode === 'reset' ? 'Reset password' : signup ? 'Sign up' : 'Log in'}</button>
         {sentEmail && <button type="button" disabled={auth.isPending} onClick={() => switchMode(mode)}>Change email or request a new code</button>}
       </form>
-      {otpEnabled && firebaseEnabled && mode === 'password' && <button type="button" disabled={auth.isPending} onClick={() => switchMode('firebase')}>{signup ? 'Sign up with Firebase by email code' : 'Log in with Firebase by email code'}</button>}
-      {otpEnabled && !signup && mode === 'password' && <button type="button" disabled={auth.isPending} onClick={() => switchMode('reset')}>Forgot password?</button>}
+      {firebase.data?.firebaseEnabled && mode === 'password' && <>
+        <button type="button" disabled={auth.isPending || google.isPending} onClick={() => {
+            if (firebase.data) google.mutate(firebase.data.firebaseSignIn);
+        }}>
+          {google.isPending ? 'Signing in…' : 'Continue with Google'}
+        </button>
+        {google.error && <p role="alert" className="error">{google.error.message}</p>}
+      </>}
+      {otpEnabled && !signup && mode === 'password' && <button type="button" disabled={auth.isPending || google.isPending} onClick={() => switchMode('reset')}>Forgot password?</button>}
       {mode !== 'password' && <button type="button" disabled={auth.isPending} onClick={() => switchMode('password')}>Use AmazonPro password</button>}
       <Link to={signup ? '/login' : '/signup'} state={location.state}>{signup ? 'Already have an account? Log in' : 'Create an account'}</Link>
     </section>;
