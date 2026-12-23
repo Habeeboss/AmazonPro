@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
-import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, inMemoryPersistence, sendEmailVerification, setPersistence, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth';
-import { request } from './api';
+import { connectAuthEmulator, getAuth, inMemoryPersistence, setPersistence, signInWithCustomToken, signOut } from 'firebase/auth';
+import { request, send } from './api';
 
 const config = {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -15,21 +15,14 @@ if (auth && import.meta.env.DEV && import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_U
     connectAuthEmulator(auth, import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_URL, { disableWarnings: true });
 }
 
-export async function firebaseSignIn(email: string, password: string, name?: string) {
+export async function firebaseSignIn(email: string, code: string, name?: string) {
     if (!auth) throw new Error('Firebase sign-in is unavailable.');
     await setPersistence(auth, inMemoryPersistence);
     try {
-        const credential = name
-            ? await createUserWithEmailAndPassword(auth, email, password)
-            : await signInWithEmailAndPassword(auth, email, password);
-        if (name) await updateProfile(credential.user, { displayName: name });
-        if (!credential.user.emailVerified) {
-            if (name) await sendEmailVerification(credential.user, { url: window.location.origin + '/login' });
-            return { needsVerification: true };
-        }
-        const token = await credential.user.getIdToken();
-        await request('/api/auth/firebase', { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
-        return { needsVerification: false };
+        const { token } = await send<{ token: string }>('/api/auth/otp/firebase', { email, code, name });
+        const credential = await signInWithCustomToken(auth, token);
+        const idToken = await credential.user.getIdToken();
+        await request('/api/auth/firebase', { method: 'POST', headers: { Authorization: 'Bearer ' + idToken } });
     } finally {
         await signOut(auth);
     }

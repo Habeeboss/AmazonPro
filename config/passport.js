@@ -2,11 +2,13 @@ const passport = require('passport');
 const { Strategy } = require('passport-local');
 const User = require('../models/user');
 
-passport.serializeUser((user, done) => done(null, user._id));
-passport.deserializeUser(async (id, done) => {
+passport.serializeUser((user, done) => done(null, { id: user.id, version: user.authVersion }));
+passport.deserializeUser(async (sessionUser, done) => {
     let user;
     try {
+        const { id, version } = typeof sessionUser === 'string' ? { id: sessionUser, version: 0 } : sessionUser;
         user = await User.findById(id);
+        if (user?.authVersion !== version) user = null;
     } catch (error) {
         return done(error);
     }

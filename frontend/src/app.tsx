@@ -202,43 +202,72 @@ function Guard({ children, admin = false }: { children: ReactNode; admin?: boole
 
 function AuthPage({ signup = false }: { signup?: boolean }) {
     const [message, setMessage] = useState('');
+    const [mode, setMode] = useState<'password' | 'firebase' | 'reset'>('password');
+    const [sentEmail, setSentEmail] = useState('');
+    const otp = useQuery({ queryKey: ['email-otp'], queryFn: () => request<{ enabled: boolean }>('/api/auth/otp') });
+    const otpEnabled = Boolean(otp.data?.enabled);
+    const purpose = mode === 'firebase' ? 'firebase' : mode === 'reset' ? 'reset' : signup && otpEnabled ? 'signup' : null;
     const location = useLocation();
     const nav = useNavigate();
     const query = useQueryClient();
     const target: unknown = location.state?.from;
     const next = typeof target === 'string' && /^\/(?![\/\\])/.test(target) ? target : '/profile';
     const auth = useMutation({
-        mutationFn: async ({ data, firebase }: { data: FormData; firebase: boolean }) => {
-            const values = { email: String(data.get('email')), password: String(data.get('password')), name: String(data.get('name') || '') };
-            if (firebase) {
+        mutationFn: async (data: FormData) => {
+            const values = { email: String(data.get('email')).trim(), password: String(data.get('password') || ''),
+                name: String(data.get('name') || ''), code: String(data.get('code') || '') };
+            if (purpose && !sentEmail) {
+                await send('/api/auth/otp/send', { email: values.email, purpose });
+                setSentEmail(values.email);
+                setMessage('Check your email for a six-digit code.');
+                return;
+            }
+            if (mode === 'reset') {
+                await send('/api/auth/otp/reset', values);
+                switchMode('password');
+                setMessage('If this email has a password account, you can now log in with the new password.');
+                return;
+            }
+            if (mode === 'firebase') {
                 const { firebaseSignIn } = await import('./firebase');
-                const result = await firebaseSignIn(values.email, values.password, signup ? values.name : undefined);
-                if (result.needsVerification) {
-                    setMessage(signup ? 'Check your email for a verification link, then log in.' : 'Verify your email before signing in.');
-                    return;
-                }
+                await firebaseSignIn(values.email, values.code, signup ? values.name : undefined);
             } else await send('/api/auth/' + (signup ? 'signup' : 'login'), values);
             query.removeQueries({ queryKey: ['cart'] });
             await query.invalidateQueries({ queryKey: ['user'] });
             nav(next, { replace: true });
         }
     });
+    function switchMode(value: typeof mode) {
+        setMode(value);
+        setSentEmail('');
+        setMessage('');
+        auth.reset();
+    }
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setMessage('');
-        const button = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-        auth.mutate({ data: new FormData(event.currentTarget), firebase: button?.value === 'firebase' });
+        auth.mutate(new FormData(event.currentTarget));
     }
-    return <section className="form-panel"><h1>{signup ? 'Create an account' : 'Log in'}</h1>
-      <form onSubmit={submit}>
+    if (signup && otp.isPending) return <Skeleton label="Checking signup options" />;
+    if (signup && otp.error) return <ErrorState error={otp.error} retry={() => otp.refetch()} />;
+    return <section className="form-panel"><h1>{mode === 'reset' ? 'Reset password' : signup ? 'Create an account' : 'Log in'}</h1>
+      <form onSubmit={submit} key={mode}>
         {signup && <label>Name<input name="name" required maxLength={100} autoComplete="name" /></label>}
-        <label>Email<input name="email" required type="email" autoComplete="email" /></label>
-        <label>Password<input name="password" required type="password" minLength={signup ? 8 : undefined} autoComplete={signup ? 'new-password' : 'current-password'} /></label>
+        <label>Email{sentEmail
+            ? <input name="email" value={sentEmail} readOnly />
+            : <input name="email" required type="email" autoComplete="email" />}</label>
+        {purpose && sentEmail && <label>Email code<input name="code" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" /></label>}
+        {mode !== 'firebase' && (!purpose || sentEmail) && <label>{mode === 'reset' ? 'New password' : 'Password'}
+          <input name="password" required type="password" minLength={signup || mode === 'reset' ? 8 : undefined} autoComplete={signup || mode === 'reset' ? 'new-password' : 'current-password'} /></label>}
         {auth.error && <p role="alert" className="error">{auth.error.message}</p>}
         {message && <p role="status">{message}</p>}
-        <button className="primary" disabled={auth.isPending}>{auth.isPending ? 'Please wait…' : signup ? 'Sign up' : 'Log in'}</button>
-        {firebaseEnabled && <button value="firebase" disabled={auth.isPending}>{signup ? 'Sign up with Firebase' : 'Log in with Firebase'}</button>}
+        <button className="primary" disabled={auth.isPending}>{auth.isPending ? 'Please wait…' :
+            purpose && !sentEmail ? 'Send email code' : mode === 'reset' ? 'Reset password' : signup ? 'Sign up' : 'Log in'}</button>
+        {sentEmail && <button type="button" disabled={auth.isPending} onClick={() => switchMode(mode)}>Change email or request a new code</button>}
       </form>
+      {otpEnabled && firebaseEnabled && mode === 'password' && <button type="button" disabled={auth.isPending} onClick={() => switchMode('firebase')}>{signup ? 'Sign up with Firebase by email code' : 'Log in with Firebase by email code'}</button>}
+      {otpEnabled && !signup && mode === 'password' && <button type="button" disabled={auth.isPending} onClick={() => switchMode('reset')}>Forgot password?</button>}
+      {mode !== 'password' && <button type="button" disabled={auth.isPending} onClick={() => switchMode('password')}>Use AmazonPro password</button>}
       <Link to={signup ? '/login' : '/signup'} state={location.state}>{signup ? 'Already have an account? Log in' : 'Create an account'}</Link>
     </section>;
 }

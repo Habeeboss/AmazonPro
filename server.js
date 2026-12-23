@@ -13,8 +13,9 @@ const Category = require('./models/category');
 const { createStripe, webhookSecret, StripeConfigurationError } = require('./config/stripe');
 const checkout = require('./routes/checkout');
 const { firebaseRoute } = require('./config/firebase-auth');
+const { createEmailOtp } = require('./services/email-otp');
 
-async function start({ stripe = createStripe(), signingSecret = webhookSecret, verifyFirebase } = {}) {
+async function start({ stripe = createStripe(), signingSecret = webhookSecret, verifyFirebase, otp = createEmailOtp() } = {}) {
     await mongoose.connect(config.database, config.mongoOptions);
     await Promise.all([
         Category.init(),
@@ -24,6 +25,8 @@ async function start({ stripe = createStripe(), signingSecret = webhookSecret, v
     ]);
 
     const app = express();
+    app.locals.emailOtp = otp;
+    if (otp) await require('./models/email-otp').init();
     app.disable('x-powered-by');
     if (config.trustRenderProxy) app.set('trust proxy', 1);
     else if (config.trustLoopbackProxy) app.set('trust proxy', 'loopback');
@@ -59,7 +62,8 @@ async function start({ stripe = createStripe(), signingSecret = webhookSecret, v
         const { email, role, profile, address } = req.user;
         res.json({ user: { email, role, profile: { name: profile.name }, address } });
     });
-    app.post('/api/auth/firebase', firebaseRoute(verifyFirebase));
+    app.use('/api/auth/otp', require('./routes/email-otp')(otp));
+    app.post('/api/auth/firebase', firebaseRoute(verifyFirebase, Boolean(otp)));
     app.post('/api/auth/logout', require('./config/passport').isAuthenticated, (req, res, next) => {
         req.logout();
         req.session.destroy(error => {

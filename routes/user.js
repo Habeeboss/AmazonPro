@@ -2,6 +2,7 @@ const router = require('express').Router();
 const User = require('../models/user');
 const passport = require('passport');
 const { isAuthenticated } = require('../config/passport');
+const { normalizeEmail } = require('../services/email-otp');
 
 function signIn(req, res, next, user) {
     req.session.regenerate(error => {
@@ -43,15 +44,14 @@ router.get('/profile', isAuthenticated, (req, res) => {
 });
 
 router.get('/signup', (req, res) => {
-    res.render('accounts/signup', { errors: req.flash('errors') });
+    res.render('accounts/signup', { errors: req.flash('errors'), emailOtp: Boolean(req.app.locals.emailOtp) });
 });
 
 router.post(['/signup', '/api/auth/signup'], async (req, res, next) => {
     const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
-    const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const email = normalizeEmail(req.body.email);
     const password = typeof req.body.password === 'string' ? req.body.password : '';
-    if (!name || name.length > 100 || email.length > 254 ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    if (!name || name.length > 100 || !email ||
         password.length < 8 || Buffer.byteLength(password) > 72) {
         if (req.path.startsWith('/api/')) return res.status(400).json({ error: 'Enter a valid name, email and password (8 characters minimum, 72 bytes maximum).' });
         req.flash('errors', 'Enter a name, a valid email, and a password with at least 8 characters and at most 72 bytes.');
@@ -59,6 +59,13 @@ router.post(['/signup', '/api/auth/signup'], async (req, res, next) => {
     }
 
     try {
+        const otp = req.app.locals.emailOtp;
+        if (otp && !await otp.verify(email, 'signup', req.body.code)) {
+            const error = 'Enter a valid, unused email code.';
+            if (req.path.startsWith('/api/')) return res.status(400).json({ error });
+            req.flash('errors', error);
+            return res.redirect('/signup');
+        }
         const user = new User({ profile: { name }, email, password });
         user.profile.picture = user.gravatar();
         await user.save();

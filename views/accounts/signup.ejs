@@ -12,9 +12,18 @@
 </div>
 <% } %>
 
-<form method="post">
+<form method="post" id="signup-form">
 
     <h1> Signup </h1>
+    <% if (emailOtp) { %>
+    <div class="form-group">
+        <button type="button" id="send-signup-code" class="btn btn-default">Send email code</button>
+        <p id="signup-code-status" role="status"></p>
+        <label for="signup-code">Email code</label>
+        <input id="signup-code" name="code" class="form-control" required inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code">
+    </div>
+    <script src="/js/signup-code.js" defer></script>
+    <% } %>
     <div class=" form-group">
         <label="name">Name:</label>
         <input type="text" class="form-control" name="name">

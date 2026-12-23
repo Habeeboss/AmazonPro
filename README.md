@@ -119,9 +119,13 @@ $env:VITE_FIREBASE_AUTH_EMULATOR_URL = 'http://127.0.0.1:9099'
 npm run dev --prefix frontend -- --port 5174 --strictPort
 ```
 
-Open [React Firebase staging](http://127.0.0.1:5174/signup). Choose **Sign up with Firebase**, open the verification link printed by the emulator, then choose **Log in with Firebase**. From a fourth terminal, run `node scripts/smoke-firebase.js` for a repeatable check of both authentication paths.
+With `EMAIL_OTP_ENABLED` unset, run `node scripts/smoke-firebase.js` from a fourth terminal to exercise the legacy Firebase ID-token exchange and Passport APIs against the emulator. This script verifies the legacy email-link sequence through the emulator APIs. For a hosted numeric-code test, enable the SMTP and Firebase Admin settings below.
 
 ### Hosted Firebase on HTTPS staging
+
+For numeric email codes, set `EMAIL_OTP_ENABLED=1`, `EMAIL_OTP_SECRET` (a dedicated random secret of at least 32 bytes), and `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` in the server environment. Nodemailer requires TLS. Use port 465 for implicit TLS or a provider-supported STARTTLS port such as 587. Render Free blocks SMTP ports 25, 465, and 587. Use a paid instance or an SMTP relay with a supported alternate port such as 2525. [Render outbound port rules](https://render.com/docs/outbound-connections)
+
+For Firebase OTP, configure Firebase Admin credentials with permission to manage Firebase Auth users and sign custom tokens. On Render, mount the service-account credential as a Secret File and set `GOOGLE_APPLICATION_CREDENTIALS` to its path. Keep the existing Firebase project ID and Vite web settings. Customers can enter an email code for Firebase signup or login in React. AmazonPro password signup also requires a code when enabled, and **Forgot password?** uses a separate code. Resetting a Passport password invalidates that user's existing sessions.
 
 1. Register the staging web app in your Firebase project, enable Email/Password, and add the exact staging hostname to Authentication's authorized domains. Build with the web app's public `VITE_FIREBASE_*` configuration and set `FIREBASE_PROJECT_ID` to the same project on Express. Leave the Firebase emulator variables unset. [Firebase password authentication](https://firebase.google.com/docs/auth/web/password-auth) · [Email action redirects](https://firebase.google.com/docs/auth/web/passing-state-in-email-actions)
 2. Serve the built React app and `/api` on the same HTTPS origin. Set `AMAZONPRO_REACT=1`, a stable `SESSION_SECRET`, and `SESSION_COOKIE_SECURE=1`. If a trusted reverse proxy connects over loopback and terminates HTTPS, have it overwrite `X-Forwarded-Proto` and set `TRUST_LOOPBACK_PROXY=1` in Express.
