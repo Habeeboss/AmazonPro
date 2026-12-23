@@ -25,11 +25,23 @@ function createEmailOtp() {
         auth: { user: SMTP_USER, pass: SMTP_PASS },
         connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 12000
     });
-    return emailOtp(EMAIL_OTP_SECRET, (email, code, purpose) => transporter.sendMail({
-        from: SMTP_FROM, to: { address: email }, subject: 'Your AmazonPro verification code',
-        text: 'Your AmazonPro code to ' + { signup: 'verify your signup', firebase: 'sign in', reset: 'reset your password' }[purpose] +
-            ' is ' + code + '. It expires in 10 minutes.'
-    }));
+    return emailOtp(EMAIL_OTP_SECRET, async (email, code, purpose) => {
+        try {
+            await transporter.sendMail({
+                from: SMTP_FROM, to: { address: email }, subject: 'Your AmazonPro verification code',
+                text: 'Your AmazonPro code to ' + { signup: 'verify your signup', firebase: 'sign in', reset: 'reset your password' }[purpose] +
+                    ' is ' + code + '. It expires in 10 minutes.'
+            });
+        } catch (error) {
+            console.error('OTP SMTP delivery failed:', {
+                code: /^[A-Z][A-Z0-9_]{0,24}$/.test(error.code) ? error.code : undefined,
+                command: /^(CONN|EHLO|HELO|STARTTLS|AUTH(?: [A-Z0-9-]+)?|MAIL FROM|RCPT TO|DATA|API)$/.test(error.command)
+                    ? error.command : undefined,
+                responseCode: Number.isInteger(error.responseCode) ? error.responseCode : undefined
+            });
+            throw error;
+        }
+    });
 }
 
 function emailOtp(secret, deliver) {
