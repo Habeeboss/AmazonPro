@@ -49,7 +49,7 @@ function mockStripe() {
             sessions.set(id, session);
             return res.end(JSON.stringify(session));
         }
-        const match = req.url.match(/^\/v1\/checkout\/sessions\/(cs_test_checkout_\d+)(\/expire)?$/);
+        const match = req.url.split('?')[0].match(/^\/v1\/checkout\/sessions\/(cs_test_checkout_\d+)(\/expire)?$/);
         const session = match && sessions.get(match[1]);
         if (!session) {
             res.statusCode = 404;
@@ -254,6 +254,11 @@ test('checkout integration with MongoDB and a simulated Stripe API', { timeout: 
             id: session.payment_intent, metadata: session.metadata, livemode: false,
             currency: session.currency, amount: session.amount_total
         };
+        session.payment_intent = { ...failed, status: 'requires_payment_method', last_payment_error: { code: 'card_declined' } };
+        const back = await request(base, '/orders/' + order.id + '?checkout=back', { cookie });
+        assert.match(back.body, /Payment declined/);
+        assert.equal((await Order.findById(order.id)).status, 'payment_failed');
+        session.payment_intent = failed.id;
         assert.equal((await webhook(base, 'payment_intent.payment_failed', failed)).status, 200);
         assert.equal((await Order.findById(order.id)).status, 'payment_failed');
         assert.match((await request(base, '/cart', { cookie })).body, /Travel pouch/);

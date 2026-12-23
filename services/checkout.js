@@ -102,7 +102,8 @@ async function ensureSession(stripe, order) {
 }
 
 async function completeOrder(order, session) {
-    if (typeof session.payment_intent !== 'string') throw new Error('Paid session is missing its PaymentIntent.');
+    const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
+    if (typeof paymentIntentId !== 'string') throw new Error('Paid session is missing its PaymentIntent.');
 
     await Order.updateOne({
         _id: order._id,
@@ -111,7 +112,7 @@ async function completeOrder(order, session) {
     }, { $set: {
         status: 'paid',
         stripeSessionId: session.id,
-        stripePaymentIntentId: session.payment_intent,
+        stripePaymentIntentId: paymentIntentId,
         paidAt: new Date()
     } });
 
@@ -139,6 +140,13 @@ async function reconcileSession(order, session) {
             status: { $in: unpaidStatuses },
             $or: [{ stripeSessionId: { $exists: false } }, { stripeSessionId: session.id }]
         }, { $set: { status: 'cancelled', active: false, stripeSessionId: session.id } });
+    } else if (session.status === 'open' && session.payment_status === 'unpaid') {
+        const intent = session.payment_intent;
+        if (intent?.livemode === false && intent.status === 'requires_payment_method' && intent.last_payment_error) {
+            await Order.updateOne({
+                _id: order._id, status: 'pending', active: true, stripeSessionId: session.id
+            }, { $set: { status: 'payment_failed' } });
+        }
     }
 }
 

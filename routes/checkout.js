@@ -110,9 +110,10 @@ function routes(stripe) {
         let order = req.order;
         const messages = req.flash('checkout');
         try {
-            if (stripe && order.active && order.stripeSessionId && req.query.checkout === 'return') {
+            const returning = req.query.checkout === 'return' || req.query.checkout === 'back';
+            if (stripe && order.active && order.stripeSessionId && returning) {
                 try {
-                    const session = await stripe.checkout.sessions.retrieve(order.stripeSessionId);
+                    const session = await stripe.checkout.sessions.retrieve(order.stripeSessionId, { expand: ['payment_intent'] });
                     await reconcileSession(order, session);
                     order = await Order.findById(order._id);
                 } catch (error) {
