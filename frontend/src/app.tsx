@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { APIError, money, request, searchProducts, send, type Product, type Category, type Cart, type User, type Order } from './api';
+import { categoryArt } from './category-art';
 
 const useUI = create<{ drawer: boolean; toast: string; setDrawer: (drawer: boolean) => void; notify: (toast: string) => void }>(set => ({
     drawer: false, toast: '', setDrawer: drawer => set({ drawer }), notify: toast => set({ toast })
@@ -124,15 +125,31 @@ function Cards({ products }: { products: Product[] }) {
         </Link></article>)}</div>;
 }
 
+function CategoryBanner({ category, fallbackImage }: { category: Category; fallbackImage?: string }) {
+    const art = categoryArt(category.name);
+    const image = art?.image || fallbackImage;
+    const style = {
+        '--category-shade': art?.shade,
+        '--category-highlight': art?.highlight
+    } as CSSProperties;
+    return <section className="category-banner" style={style}>
+        {image && <img className="category-banner-image" src={image} alt="" width="400" height="400"
+            decoding="async" onError={event => { event.currentTarget.hidden = true; }} />}
+        <h1>{category.name.replaceAll('-', ' ')}</h1>
+    </section>;
+}
+
 function Listing({ home = false }: { home?: boolean }) {
     const { id, page = '1' } = useParams();
     const path = id ? '/api/categories/' + encodeURIComponent(id) + '/products' : '/api/products?page=' + encodeURIComponent(page);
     const query = useQuery({ queryKey: ['catalog', path], queryFn: ({ signal }) => request<{ products: Product[]; pages?: number; category?: Category }>(path, { signal }) });
+    const category = query.data?.category;
     if (query.error) return <ErrorState error={query.error} retry={() => query.refetch()} />;
     return <>
         {home ? <section className="hero"><div><p className="eyebrow">The AmazonPro storefront</p><h1>Find something worth keeping.</h1><p>Explore the catalog and find your next everyday favorite.</p><Link className="button primary" to="/page/1">Shop the catalog</Link></div>
           <div className="hero-product">{query.data?.products[0] && <ProductImage product={query.data.products[0]} />}</div></section>
-          : <h1>{query.data?.category?.name.replaceAll('-', ' ') || 'All products'}</h1>}
+          : category ? <CategoryBanner key={category._id} category={category} fallbackImage={query.data?.products.find(product => product.image)?.image} />
+          : id ? <div className="category-banner category-banner-placeholder" aria-hidden="true" /> : <h1>All products</h1>}
         {home && <h2>Shop products</h2>}
         {query.isPending ? <Skeleton label="Loading the catalog" /> : query.data?.products.length ? <Cards products={query.data.products} /> : <p>No products in this collection.</p>}
         {!id && !home && (query.data?.pages ?? 1) > 1 && <nav className="pagination" aria-label="Catalog pages">

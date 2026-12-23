@@ -7,3 +7,87 @@ main.container{min-height:68vh;padding-block:24px 48px;animation:enter 150ms var
 
 
 @media(max-width:479px){.header{gap:4px}.logo{font-size:17px}.logo-mark{width:27px;height:27px;margin-right:4px}.header .account{gap:1px}.header .account>a{padding-inline:4px}.header .menu-toggle,.header .search-toggle{padding-inline:7px}.search-bar button{padding-inline:8px}}
+
+.category-banner {
+    --category-shade: #222f40;
+    --category-highlight: #62738d;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    align-items: end;
+    min-block-size: clamp(13rem, 31vw, 22rem);
+    margin-block-end: clamp(1rem, 3vw, 2rem);
+    padding: clamp(1.125rem, 5vw, 4rem);
+    overflow: hidden;
+    border-radius: clamp(0.75rem, 2vw, 1.5rem);
+    background: radial-gradient(ellipse at 80% 15%, var(--category-highlight), transparent 74%), var(--category-shade);
+    color: white;
+    animation: category-in 220ms var(--ease) both;
+}
+
+.category-banner::after {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: linear-gradient(0deg, rgb(0 0 0 / 72%), transparent 72%);
+    content: "";
+}
+
+.category-banner-image {
+    position: absolute;
+    z-index: -2;
+    inset: 0 0 auto auto;
+    width: min(76%, 18rem);
+    height: 90%;
+    object-fit: contain;
+    object-position: right center;
+}
+
+.category-banner h1 {
+    max-inline-size: 16ch;
+    margin: 0;
+    font-size: clamp(1.85rem, 5vw, 4.25rem);
+    overflow-wrap: anywhere;
+    text-transform: capitalize;
+    text-shadow: 0 2px 12px #0009;
+}
+
+.category-banner-placeholder {
+    background: var(--surface-2);
+    animation: none;
+}
+
+.category-banner-placeholder::after { content: none; }
+.categories { scroll-padding-inline: 1rem; }
+.categories a { transition: color 150ms var(--ease), box-shadow 150ms var(--ease); }
+.categories a:hover, .categories a[aria-current] { color: var(--ink); }
+.card:focus-within { box-shadow: var(--shadow-2); }
+.card a:focus-visible { outline-offset: -3px; }
+dialog[open] { animation: drawer-in 180ms var(--ease) both; }
+
+@keyframes category-in {
+    from { opacity: .8; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes drawer-in {
+    from { opacity: .75; translate: 12px 0; }
+    to { opacity: 1; translate: 0; }
+}
+
+@media (min-width: 640px) {
+    .category-banner { align-items: center; }
+    .category-banner::after { background: linear-gradient(90deg, rgb(0 0 0 / 65%), transparent 76%); }
+    .category-banner-image { inset: 0 2% 0 auto; width: 56%; height: 100%; }
+    .category-banner h1 { max-inline-size: min(52%, 16ch); }
+}
+
+@media (max-width: 359px) {
+    .form-panel, .empty { padding: 16px; }
+    .header .cart-count { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .category-banner, dialog[open] { animation: none; }
+    .categories a { transition: none; }
+}
